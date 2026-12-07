@@ -1,0 +1,16 @@
+tensorflow-cpu>=2.18.0; sys_platform == "linux"
+tensorflow>=2.16.0; sys_platform != "linux"
+tf-keras>=2.18.0; sys_platform == "linux"
+tf-keras>=2.16.0; sys_platform != "linux"
+flask>=3.0.0
+gunicorn>=21.2.0
+pillow>=9.5.0
+numpy>=2.0.0,<2.3.0; sys_platform == "linux"
+numpy>=1.23.5,<2.0.0; sys_platform != "linux"
+werkzeug>=2.3.3
+scikit-learn>=1.4.0
+matplotlib>=3.8.0
+seaborn>=0.13.0
+opencv-python-headless>=4.10.0
+pandas>=2.1.0
+h5py>=3.10.0

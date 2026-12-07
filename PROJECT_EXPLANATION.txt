@@ -1,0 +1,959 @@
+================================================================================
+                    PROJECT HANDBOOK & VIVA PREPARATION GUIDE
+================================================================================
+Project Title: 
+Automated Detection of Deepfake Images Using Transfer Learning Techniques and CNN
+
+Target Audience: 
+Final-Year Engineering Students (Computer Science / Information Technology)
+Level: Complete Beginner to Intermediate
+
+================================================================================
+TABLE OF CONTENTS:
+================================================================================
+1. Conceptual Introduction (Deepfakes, CNNs, Transfer Learning)
+2. Complete Folder & File Structure (Purpose, Workings, Dependencies, Removal Impact)
+3. Code Walkthrough: Line-by-Line Python File Explanation
+4. The Machine Learning Model & Prediction Pipeline
+5. Image Preprocessing Mechanics
+6. Prediction Lifecycle & Process Flow
+7. Data Storage & History Engine (LocalStorage & Flask Sessions)
+8. Frontend HTML Templates Walkthrough
+9. Grad-CAM: Explainable AI & Visual Verification
+10. Architecture Diagram (ASCII)
+11. Common Errors & Debugging Guide
+12. Top 50 Viva Questions & Answers (Metrics, CNN, Flask, TF)
+13. If I Need To Explain This Project In 5 Minutes (Presentation Script)
+
+================================================================================
+1. CONCEPTUAL INTRODUCTION
+================================================================================
+
+--- WHAT IS A DEEPFAKE? ---
+A "Deepfake" is a term created by combining the words "Deep Learning" and "Fake."
+It refers to synthetic (AI-generated) media—most commonly images, videos, or audio
+—where a person's likeness is replaced or altered using artificial intelligence. 
+Modern deepfakes are created using sophisticated neural network architectures, such
+as Generative Adversarial Networks (GANs) or Diffusion Models, which learn the 
+patterns of real human faces (skin texture, eye reflections, lighting) and can
+generate hyper-realistic fake faces that look completely human.
+
+--- WHY DEEPFAKE DETECTION IS IMPORTANT? ---
+As generative AI becomes more advanced, creating a high-quality fake face is now 
+extremely easy. This poses serious risks, including:
+1. Identity Theft & Fraud: Using fake images to bypass facial authentication systems.
+2. Misinformation: Spreading fake photos of celebrities, political figures, or events.
+3. Cyberbullying & Harassment: Creating non-consensual altered images of individuals.
+4. Loss of Digital Trust: Making it difficult to verify if any digital media is genuine.
+Automated deepfake detection systems help restore trust by analyzing micro-patterns 
+in pixels that the human eye cannot see, but a trained neural network can.
+
+--- WHY CONVOLUTIONAL NEURAL NETWORKS (CNNs) ARE USED? ---
+In classical computer science, to detect a face or object, developers had to write 
+manual rules (e.g., look for two circles for eyes, a line for a mouth). This fails 
+for complex tasks like deepfake detection because fake images have subtle, non-linear
+artifacts.
+A Convolutional Neural Network (CNN) is a type of deep learning model designed specifically 
+to process grid-like data, such as images. 
+* CNNs use filters (or kernels) that slide across the image (convolution operation) 
+  to extract features like edges, textures, shapes, and eventually complex facial landmarks.
+* CNNs learn these features automatically during the training phase without human intervention.
+* They are spatially invariant: a feature (like a GAN artifact on the nose) is detected
+  regardless of where it appears in the image.
+
+--- WHAT IS TRANSFER LEARNING? ---
+Imagine learning to ride a bicycle. When you decide to learn to ride a motorcycle, 
+you do not start from scratch. You already understand balance, steering, and braking. 
+Transfer Learning is the machine learning equivalent of this.
+Instead of initializing a model with random weights and training it on millions of 
+images for weeks, we take a model (like EfficientNet-B4) that has already been 
+trained on a massive dataset (ImageNet, containing 1.4 million images of 1,000 classes).
+This pretrained model has already learned general features like shapes, textures, 
+depth, and edges. We "transfer" this knowledge to our deepfake detection task. 
+We freeze the general feature-extractor layers and only train a small classification 
+"head" (a few custom layers) on our specific Real/Fake dataset. This saves massive
+amounts of computational power and yields much higher accuracy.
+
+--- WHY EFFICIENTNET-B4 WAS CHOSEN? ---
+EfficientNet is a family of CNN models released by Google. Before EfficientNet, 
+researchers made models larger by arbitrarily increasing depth (more layers, like 
+ResNet), width (more channels, like WideResNet), or input resolution. 
+EfficientNet introduced "Compound Scaling," a method that scales depth, width, and 
+resolution uniformly using a fixed, mathematically optimized ratio.
+* EfficientNet-B4 strikes the perfect balance between accuracy and computational cost.
+* It uses Mobile Inverted Bottleneck Convolution (MBConv) layers, which are highly 
+  parameter-efficient.
+* It achieves state-of-the-art accuracy on ImageNet while being much smaller and 
+  faster than older models like VGG19 or ResNet152.
+
+--- WHAT IS IMAGE CLASSIFICATION & BINARY CLASSIFICATION? ---
+* Image Classification: The task of taking an input image and assigning a category 
+  or label to it (e.g., classifying an image as a dog, cat, or car).
+* Binary Classification: A specific subfield of classification where there are only 
+  two possible output classes. In our project, the two classes are:
+  - Class 0: FAKE (Deepfake)
+  - Class 1: REAL (Authentic)
+The final layer of the model uses a Sigmoid activation function, outputting a value 
+between 0.0 and 1.0. If the value is >= 0.5, we classify it as REAL. If it is < 0.5, 
+we classify it as DEEPFAKE.
+
+================================================================================
+2. COMPLETE FOLDER & FILE STRUCTURE
+================================================================================
+
+Here is the layout of the project workspace. Let's explain why every single item 
+exists and what it does.
+
+deepfake-detection/
+├── app.py
+├── inference.py
+├── requirements.txt
+├── PROJECT_EXPLANATION.txt
+├── models/
+│   └── efficientnetb4_deepfake.h5
+├── src/
+│   ├── config.py
+│   ├── preprocess.py
+│   ├── model_custom_cnn.py
+│   ├── model_transfer.py
+│   ├── train.py
+│   ├── evaluate.py
+│   └── gradcam.py
+├── static/
+│   ├── css/
+│   │   └── style.css
+│   ├── js/
+│   │   └── main.js
+│   └── uploads/
+└── templates/
+    ├── index.html
+    ├── train.html
+    └── evaluate.html
+
+--------------------------------------------------------------------------------
+1. app.py (Root File)
+--------------------------------------------------------------------------------
+* Purpose: 
+  The core Flask backend application server. It acts as the traffic controller, 
+  listening for requests from the web browser, routing them to the correct Python 
+  functions, and sending back the results as HTML or JSON.
+* How it works:
+  When a user uploads an image, `app.py` catches it, saves it temporarily, calls 
+  functions in `inference.py` and `src/gradcam.py` to get predictions and heatmaps, 
+  clears the temp files, updates session history, and returns a JSON response to the browser.
+* Dependencies:
+  - `inference.py` (Loads model and predicts labels/scores)
+  - `src/gradcam.py` (Generates model activation heatmaps)
+  - `templates/` (Renders frontend web pages)
+* What happens if it is removed:
+  The application cannot run. The web server will not exist, and users cannot open the UI 
+  or upload images.
+
+--------------------------------------------------------------------------------
+2. inference.py (Root File)
+--------------------------------------------------------------------------------
+* Purpose:
+  Handles all core model inference operations (loading the EfficientNet-B4 model 
+  and evaluating the uploaded image).
+* How it works:
+  It implements `load_model_once()` which loads the heavy `.h5` file using legacy 
+  `tf_keras` (to prevent infinite loops in Keras 3 graph reconstruction) and stores 
+  it in a global variable to save memory. It also preprocesses the image using PIL and 
+  calculates prediction metrics.
+* Dependencies:
+  - `models/efficientnetb4_deepfake.h5` (Requires weights file)
+* What happens if it is removed:
+  No predictions can occur. `app.py` will crash as soon as the user submits an image.
+
+--------------------------------------------------------------------------------
+3. requirements.txt (Root File)
+--------------------------------------------------------------------------------
+* Purpose:
+  Lists all third-party Python packages and libraries required to run this project.
+* How it works:
+  You install everything listed inside it via `pip install -r requirements.txt`. It contains 
+  declarations for Flask, OpenCV (`opencv-python`), TensorFlow, NumPy, and pillow.
+* What happens if it is removed:
+  New developers will not know which specific versions of packages (such as `tf-keras` or 
+  `tensorflow`) are needed, leading to version mismatches or import crashes.
+
+--------------------------------------------------------------------------------
+4. models/ (Directory)
+--------------------------------------------------------------------------------
+* Purpose:
+  Holds the binary neural network weights files (the "brain" of the models).
+* Inside:
+  - `efficientnetb4_deepfake.h5`: The primary pre-trained weights file used for detection.
+* What happens if it is removed:
+  The application will start, but prediction will fail immediately because there is no model 
+  brain to read weights from.
+
+--------------------------------------------------------------------------------
+5. src/config.py
+--------------------------------------------------------------------------------
+* Purpose:
+  Stores configuration parameters for the model training and evaluation pipelines.
+* How it works:
+  Defines constants like batch size (32), epochs, input image sizes (224x224), 
+  dataset directories, and a list of supported model architectures.
+* Dependencies:
+  - `src/train.py`, `src/evaluate.py`
+* What happens if it is removed:
+  The training and evaluation scripts will fail because paths, epoch counts, and settings 
+  are no longer defined.
+
+--------------------------------------------------------------------------------
+6. src/preprocess.py
+--------------------------------------------------------------------------------
+* Purpose:
+  Creates the data generators that feed batches of real and fake images during 
+  training and testing.
+* How it works:
+  Uses TensorFlow's `ImageDataGenerator` to load, resize, and normalize images in 
+  real-time directly from disk folders.
+* Dependencies:
+  - `src/config.py` (For paths and parameters)
+* What happens if it is removed:
+  The training pipeline (`train.py`) cannot load datasets, halting model development.
+
+--------------------------------------------------------------------------------
+7. src/model_custom_cnn.py
+--------------------------------------------------------------------------------
+* Purpose:
+  Defines a baseline Custom CNN model architecture from scratch.
+* How it works:
+  Declares sequential Conv2D, MaxPooling2D, Flatten, Dense, and Dropout layers 
+  compiled with Adam optimizer. Used to compare transfer learning with standard 
+  CNNs built from scratch.
+* What happens if it is removed:
+  You cannot select or train the "Custom CNN" option on the training page.
+
+--------------------------------------------------------------------------------
+8. src/model_transfer.py
+--------------------------------------------------------------------------------
+* Purpose:
+  Initializes other supported transfer learning base architectures (VGG16, ResNet50, etc.).
+* How it works:
+  Loads pre-trained models from Keras Applications without their top classification 
+  layers, freezes their base weights, and appends a binary classification head.
+* What happens if it is removed:
+  You cannot train ResNet50, VGG, or DenseNet models from the training page.
+
+--------------------------------------------------------------------------------
+9. src/train.py
+--------------------------------------------------------------------------------
+* Purpose:
+  Runs the dual-phase training pipeline for secondary architectures.
+* How it works:
+  It implements Phase 1 (Feature Extraction, training only the classification head) 
+  and Phase 2 (Fine-tuning, training the final convolutional blocks) and saves the 
+  resulting `.h5` model.
+* What happens if it is removed:
+  The background training features on the UI `/train-page` will fail completely.
+
+--------------------------------------------------------------------------------
+10. src/evaluate.py
+--------------------------------------------------------------------------------
+* Purpose:
+  Calculates classification metrics (Accuracy, F1, Recall, precision, AUC) on the test 
+  split for any selected trained model.
+* How it works:
+  Loads the trained model, runs predictions over the test generator, constructs 
+  a Confusion Matrix and ROC Curve, and saves them as PNG charts.
+* What happens if it is removed:
+  The evaluation tab dashboard will not display charts or metrics.
+
+--------------------------------------------------------------------------------
+11. src/gradcam.py
+--------------------------------------------------------------------------------
+* Purpose:
+  Computes the Grad-CAM (Gradient-weighted Class Activation Mapping) visual output.
+* How it works:
+  Hooks into the gradients of the model's last convolutional layer with respect to 
+  the prediction score, maps where the neurons fired most, overlays a color map (jet), 
+  and returns the blended image as a base64 string.
+* What happens if it is removed:
+  Users will only see the text prediction ("REAL/FAKE") and confidence percentage, 
+  but the visual heatmap highlighting manipulated face regions will be missing.
+
+--------------------------------------------------------------------------------
+12. static/ (Directory)
+--------------------------------------------------------------------------------
+* Purpose:
+  Holds static client files served directly to browsers without Python processing.
+* Inside:
+  - `css/style.css`: Contains CSS variables, animations, scrollbars, and structural styles.
+  - `js/main.js`: Main frontend logic. Handles file drag-and-drop, submits predictions 
+    via AJAX, polls background training status, manages history in `localStorage`, 
+    and handles click events.
+  - `uploads/`: Temporary folder to store files during prediction.
+* What happens if it is removed:
+  The page UI will look like plain unformatted text, and file selection, buttons, and 
+  history won't work.
+
+--------------------------------------------------------------------------------
+13. templates/ (Directory)
+--------------------------------------------------------------------------------
+* Purpose:
+  Contains HTML structure files rendered by Jinja2 inside Flask.
+* Inside:
+  - `index.html`: Main workspace containing the upload card, results, and recent history.
+  - `train.html`: Page showing training status, logs console, and benchmark charts.
+  - `evaluate.html`: Dashboard showing metrics and confusion matrices.
+* What happens if it is removed:
+  Flask will return a "TemplateNotFound" error, resulting in blank browser errors.
+
+================================================================================
+3. CODE WALKTHROUGH: LINE-BY-LINE EXPLANATION
+================================================================================
+
+Let's break down the logic of the core files so that you can explain them line-by-line during the viva.
+
+--------------------------------------------------------------------------------
+FILE 1: app.py
+--------------------------------------------------------------------------------
+Let's explain key blocks of our Flask server file:
+
+* `import os, uuid, time`
+  Imports standard Python modules: `os` (file/folder management), `uuid` (generating 
+  unique random filenames to prevent conflicts when multiple users upload at the 
+  same time), and `time` (calculating inference response timing).
+* `from flask import Flask, request, jsonify, render_template, session`
+  Imports the Flask web framework components: `Flask` (to create our app instance), 
+  `request` (to read files sent from the web page), `jsonify` (to return JSON data 
+  to Javascript), `render_template` (to load HTML files), and `session` (server-side tracking).
+* `import inference`
+  Imports our [inference.py](file:///Users/jasmitha/AMMU/School/SEM%206/mini project/project/inference.py) code.
+* `from src.gradcam import generate_gradcam`
+  Imports the Grad-CAM function to build the heatmaps.
+* `app = Flask(__name__)`
+  Creates the Flask application object.
+* `app.config['SECRET_KEY'] = "deepfake-neil-gogte-2026-v2"`
+  A secret key used by Flask to sign session cookies so they cannot be altered by users.
+* `@app.route('/', methods=['GET'])`
+  A decorator mapping requests for the root website URL (`/`) to the `index()` function.
+* `def index(): return render_template('index.html')`
+  Loads and displays the primary index page template.
+* `@app.route('/predict', methods=['POST'])`
+  Defines the prediction endpoint that receives multipart form data containing an image file.
+* `file = request.files['image']`
+  Retrieves the file object uploaded in the form.
+* `temp_filename = f"{uuid.uuid4()}.{ext}"`
+  Generates a unique filename (e.g. `c9a64e1d-44aa-4921-bc7f-f17a5cf2b012.jpg`).
+* `file.save(temp_filepath)`
+  Saves the uploaded file to the local `uploads/` folder temporarily.
+* `result = inference.predict(temp_filepath)`
+  Passes the file path to `inference.py` to get the Real/Fake prediction.
+* `model = inference.load_model_once()`
+  Gets the cached model instance to compute Grad-CAM.
+* `gradcam_result = generate_gradcam(model, img_array, 'efficientnetb4')`
+  Generates base64 strings of the original image and the overlaid activation heatmap.
+* `os.remove(temp_filepath)` (inside `finally:` block)
+  Ensures that the uploaded user image is deleted immediately from the server's hard 
+  disk once processing is complete, preserving privacy and saving disk space.
+* `@app.route('/history')` and `@app.route('/clear-history')`
+  Routes to load and clear the session storage.
+* `app.run(host='0.0.0.0', port=5001, debug=True)`
+  Launches the server on port 5001 (to avoid conflicts with AirPlay on macOS) with 
+  debugger enabled for development.
+
+--------------------------------------------------------------------------------
+FILE 2: inference.py
+--------------------------------------------------------------------------------
+This handles loading the model and running prediction:
+
+* `import tensorflow as tf`
+  Imports the TensorFlow library, which is the underlying framework running our neural network calculations.
+* `import tf_keras as keras`
+  Imports Keras 2 legacy APIs. This is a critical detail: loading older `.h5` files 
+  with Keras 3 often leads to infinite graph loops. Using `tf_keras` ensures instant loading.
+* `_model = None`
+  A global variable initialized to `None` that holds our loaded model.
+* `def load_model_once():`
+  Loads our model from disk.
+  ```python
+  global _model
+  if _model is None:
+      _model = keras.models.load_model('models/efficientnetb4_deepfake.h5', compile=False)
+  return _model
+  ```
+  If `_model` is already loaded, it skips the slow loading step and returns the 
+  cached model, making predictions fast.
+* `def preprocess_image(image_path):`
+  Opens the image using Pillow, converts it to RGB mode, resizes it to `(224, 224)` 
+  pixels, converts it to a float32 numpy array, adds the batch dimension to make it 
+  `(1, 224, 224, 3)`, and scales it using EfficientNet's preprocess utility.
+* `def predict(image_path):`
+  Passes the preprocessed image tensor to `model.predict()`. The output is a raw score.
+  - If the score is `>= 0.5`, the model classifies it as `"REAL"` and the confidence 
+    score is `prob * 100`.
+  - If the score is `< 0.5`, the model classifies it as `"DEEPFAKE"` and the confidence 
+    score is `(1.0 - prob) * 100`.
+
+--------------------------------------------------------------------------------
+FILE 3: src/gradcam.py
+--------------------------------------------------------------------------------
+This generates the activation visualization map:
+
+* `import cv2`
+  Imports OpenCV, which we use to manipulate image pixels, resize heatmaps, apply 
+  color maps, and blend the overlay.
+* `last_conv_layer_name = 'top_activation'`
+  For EfficientNet-B4, `top_activation` is the name of the final convolutional 
+  layer before the classification layers.
+* `grad_model = keras.models.Model(inputs=[model.input], outputs=[model.get_layer(last_conv_layer_name).output, model.output])`
+  Creates a sub-model that takes an image as input and returns two values: the output of 
+  the final convolutional layer (activation maps) and the final prediction probability.
+* `with tf.GradientTape() as tape:`
+  Constructs a GradientTape context. This monitors operations inside it to calculate 
+  mathematical derivatives (gradients) of the prediction output with respect to 
+  the convolutional layer activations.
+* `pooled_grads = tf.reduce_mean(grads, axis=(0, 1, 2))`
+  Calculates the average gradient value for each filter channel.
+* `heatmap = conv_outputs @ pooled_grads[..., tf.newaxis]`
+  Multiplies each activation map channel by its weight (gradient) to see how important 
+  it was to the prediction.
+* `heatmap = tf.maximum(heatmap, 0)`
+  Applies ReLU (Rectified Linear Unit) activation to only keep positive features 
+  (features that contributed positively to the decision).
+* `cv2.applyColorMap(heatmap_resized, cv2.COLORMAP_JET)`
+  Turns the monochrome heatmap into a color heatmap (blue/green for low attention, 
+  yellow/red for high attention).
+* `cv2.cvtColor(orig_img, cv2.COLOR_RGB2BGR)`
+  Converts the input RGB image array into BGR format so that OpenCV can encode it 
+  correctly without swapping Red and Blue channels.
+* `cv2.addWeighted(orig_img_bgr, 0.6, heatmap_colored, 0.4, 0)`
+  Blends the original BGR image (60% weight) with the colored heatmap (40% weight).
+* `cv2.imencode('.png', mat)`
+  Converts the image arrays into a standard PNG buffer.
+* `base64.b64encode(buffer).decode('utf-8')`
+  Converts raw binary image buffers into base64 text strings so they can be embedded 
+  directly into HTML `<img>` source attributes on the web page.
+
+================================================================================
+4. THE MACHINE LEARNING MODEL & PREDICTION PIPELINE
+================================================================================
+
+--- WHAT ARE PRETRAINED WEIGHTS & IMAGENET? ---
+* ImageNet: A massive, publicly available image dataset with over 14 million images 
+  divided into 20,000 categories. A subset containing 1,000 categories is used in 
+  model competitions.
+* Pretrained Weights: When a network is initialized, its weights are random numbers. 
+  When we train it on ImageNet, it adjusts its weights over millions of steps. 
+  The final saved state of these weights is "pretrained weights." They represent 
+  an existing, general visual capability.
+
+--- WHAT DOES THE .h5 FILE CONTAIN? ---
+A `.h5` file (Hierarchical Data Format v5) contains:
+1. The Model Architecture: The mathematical definition of layers, kernels, and connection lines.
+2. The Model Weights: The floating-point values of all parameters (weights and biases) 
+   learned during training.
+3. The training configurations (optimizer settings, loss functions) if saved with compile parameters.
+
+--- STEP-BY-STEP PREDICTION PIPELINE ---
+Below is what happens when a user uploads an image for prediction:
+1. Input Image: The user uploads an image (e.g. `face.png`) via the web page.
+2. Storage: Flask receives the file and saves it temporarily.
+3. Preprocessing:
+   - Resized to `(224, 224)` pixels.
+   - Converted to float32 values.
+   - Transformed into a 4D tensor `(1, 224, 224, 3)` (the first dimension is the batch size).
+   - Normalized using EfficientNet's scaling values.
+4. Model Feed: The preprocessed 4D tensor is sent to the network.
+5. Feedforward Pass: The tensor passes through:
+   - Convolutional layers (detecting features like texture, edges, and artifacts).
+   - Pooling layers (reducing spatial resolution to focus on dominant features).
+   - The classification head (Dense layers).
+   - The final Sigmoid output layer.
+6. Probability Output: The model returns a single probability value (e.g., `0.9578`).
+7. Thresholding:
+   - Since `0.9578 >= 0.5`, the label is categorized as REAL.
+   - The confidence score is calculated as `0.9578 * 100 = 95.8%`.
+8. Heatmap Computation: Grad-CAM runs in parallel to highlight the face areas 
+   responsible for the score.
+9. Response Generation: The server sends the label, confidence, raw score, response 
+   time, and image base64 strings back to the frontend.
+
+================================================================================
+5. IMAGE PREPROCESSING MECHANICS
+================================================================================
+
+Images on computers are representations of pixel intensities. To feed an image 
+to a CNN, we must make it match the format the model expects.
+
+1. Resizing: 
+   - Model input must be a fixed size (for our models, `224x224` pixels).
+   - We use bilinear interpolation (`Image.Resampling.BILINEAR`) to scale the image.
+   * Example: A high-res `1920x1080` photo is resized down to `224x224`.
+
+2. Normalization:
+   - Raw pixels have values from `0` to `255`.
+   - In deep learning, feeding large values can make gradients explode, causing training 
+     to fail. We scale pixels to a range of `[-1.0, 1.0]` or `[0.0, 1.0]`.
+   - EfficientNet preprocessing performs this scaling automatically.
+
+3. Tensor Conversion:
+   - Converts the Python image representation into a TensorFlow Tensor structure, 
+     which can be run on GPUs or optimized hardware.
+
+4. Batch Dimension:
+   - Deep learning frameworks process inputs in batches.
+   - Even if we want to predict a single image, the model expects a 4D input of shape:
+     `(Batch Size, Height, Width, Channels)`.
+   - We convert a 3D image array of shape `(224, 224, 3)` into a 4D array of shape 
+     `(1, 224, 224, 3)` using `np.expand_dims(..., axis=0)`.
+
+================================================================================
+6. PREDICTION LIFECYCLE & PROCESS FLOW
+================================================================================
+
+Below is the complete end-to-end lifecycle flow:
+
+[Browser Client]                                                 [Flask Server]
+       |                                                               |
+       | --- 1. POST /predict (Multipart Form containing Image file) ->|
+       |                                                               |
+       |                                                      [Temp Saves Image]
+       |                                                      [inference.py Runs]
+       |                                                         |-- Load Model
+       |                                                         |-- Resize (224x224)
+       |                                                         |-- Normalize
+       |                                                         |-- Run Prediction
+       |                                                      [gradcam.py Runs]
+       |                                                         |-- Get Gradients
+       |                                                         |-- Overlay Colormap
+       |                                                         |-- Convert RGB to BGR
+       |                                                         |-- Base64 Encode
+       |                                                      [Temp File Deleted]
+       |                                                               |
+       |<-- 2. Returns JSON (label, confidence, b64 image strings) ----|
+       |
+[Render Results & Cache in LocalStorage]
+
+================================================================================
+7. DATA STORAGE & HISTORY ENGINE
+================================================================================
+
+A common final-year project question: "Why didn't you use a database like SQLite 
+to store prediction history?"
+
+Here is the explanation you should give to the examiners:
+* Cookie Size Limits: Flask sessions use browser cookies. Cookies are capped at 
+  `4KB` in size. Storing history inside the session cookie will cause a cookie 
+  overflow error if we store image data.
+* Privacy & Security: Uploaded images contain sensitive face data. Saving files on 
+  a server database risks security leaks and requires disk management.
+* Client-Side caching (LocalStorage): We store the history on the client side using the 
+  browser's `localStorage` (key: `deepfake_detector_history_cache`).
+  - This allows us to cache up to `5MB` of history entries directly on the user's computer.
+  - The cache holds the original image and Grad-CAM base64 strings, metadata, and scores.
+  - The history load and save operations are wrapped in try-catch blocks in [main.js](file:///Users/jasmitha/AMMU/School/SEM%206/mini project/project/static/js/main.js) 
+    to prevent invalid JSON structure crashes from freezing the page.
+
+================================================================================
+8. FRONTEND HTML TEMPLATES WALKTHROUGH
+================================================================================
+
+The project contains three main pages with a unified styling system:
+
+1. Detector Dashboard (index.html):
+   * Purpose: The main workspace.
+   * Features: Drag-and-drop file upload zone, Analyze button, and Batch Upload button.
+   * Results panel: Automatically unhides on prediction success, showing:
+     - Clear authentic/fake badge.
+     - Confidence score with animated progress bar.
+     - Side-by-side comparison of the Original Image and the Grad-CAM activation heatmap.
+     - Accordion explaining model decision.
+     - Timeline section showing "Recent Analyses" cached in localStorage.
+   * Workflow: Drag image -> Click Analyze -> View scores/heatmaps -> Click any history card 
+     to restore results.
+
+2. Training Pipeline Dashboard (train.html):
+   * Purpose: Train secondary models (ResNet50, DenseNet, VGG, Custom CNN) directly 
+     from the web page.
+   * Features: Model architecture dropdown, dataset status indicators (showing counts of 
+     real and fake images), and a real-time console log terminal output.
+   * Workflow: Select model architecture -> Click Start Training -> View logs scrolling in 
+     the terminal -> Training completes -> Weights save to `models/` folder.
+
+3. Model Evaluation Center (evaluate.html):
+   * Purpose: Validate trained models on the test dataset.
+   * Features: Model selector dropdown, accuracy meter count-up animation, pass/fail 
+     compliance indicators (TC-07 test pass if accuracy >= 90%), and side-by-side plots of 
+     Confusion Matrices and ROC curves.
+   * Workflow: Select a trained model -> Click Evaluate -> View performance metrics and charts.
+
+================================================================================
+9. GRAD-CAM: EXPLAINABLE AI
+================================================================================
+
+"Why did the AI say this image is fake?"
+Deep learning models are often criticised as being "black boxes" because humans 
+cannot easily understand why they make a decision. 
+Grad-CAM (Gradient-weighted Class Activation Mapping) solves this problem:
+* Grad-CAM calculates gradients (importance scores) of the final class prediction 
+  score with respect to the feature map activations of the last convolutional layer.
+* The last conv layer contains the most detailed spatial feature coordinates.
+* By multiplying activations by gradients and averaging them, we obtain a heatmap 
+  representing the exact pixels the model focused on.
+* If a model predicts an image is a "DEEPFAKE", and Grad-CAM shows a red hot-spot 
+  around the nose or eyes (areas where GAN blending artifacts typically occur), 
+  this helps users verify the prediction is based on real anomalies, rather than 
+  random background noise.
+
+================================================================================
+10. ARCHITECTURE DIAGRAM
+================================================================================
+
+Below is the conceptual architecture flow:
+
++---------------------------------------------------------+
+|                    Browser Interface                    |
+|  - Dropzone uploads file via AJAX                       |
+|  - localStorage retrieves recent prediction history     |
++---------------------------------------------------------+
+                            |
+                     [POST /predict]
+                            v
++---------------------------------------------------------+
+|                  Flask Web Controller                   |
+|  - app.py catches request, manages temp save / delete   |
+|  - Calls preprocessing, inference & Grad-CAM pipelines  |
++---------------------------------------------------------+
+                            |
+                    [Send image path]
+                            v
++---------------------------------------------------------+
+|                  Preprocessing Pipeline                 |
+|  - Resizes input to 224x224 (Pillow)                    |
+|  - Scales pixel ranges to EfficientNet format           |
+|  - Expands input array dimensions to 4D tensor          |
++---------------------------------------------------------+
+                            |
+                    [Send 4D tensor]
+                            v
++---------------------------------------------------------+
+|                EfficientNet-B4 Model                    |
+|  - Loads cached network structure & weights             |
+|  - Feeds preprocessed input to forward pass layers      |
+|  - Sigmoid activation outputs class probability score   |
++---------------------------------------------------------+
+                            |
+                 [Send intermediate tensors]
+                            v
++---------------------------------------------------------+
+|                    Grad-CAM Engine                      |
+|  - Extracts gradients from model's top activation layer |
+|  - Generates weighted 2D activation heatmap             |
+|  - Blends jet-colormap heatmap with original BGR pixels |
++---------------------------------------------------------+
+                            |
+                 [JSON Payload response]
+                            v
++---------------------------------------------------------+
+|                    Results Display                      |
+|  - Renders decision badge and confidence bar           |
+|  - Renders side-by-side original and Grad-CAM images   |
++---------------------------------------------------------+
+
+================================================================================
+11. COMMON ERRORS & DEBUGGING GUIDE
+================================================================================
+
+Here are common errors you might encounter during setup or deployment, and how 
+to fix them:
+
+1. ERROR: `ModuleNotFoundError: No module named 'tf_keras'`
+   * Cause: You are running TensorFlow 2.15+ which moved Keras to Keras 3, but the 
+     code uses Keras 2 compatibility layer (`tf_keras`).
+   * Fix: Install the legacy package using `pip install tf-keras==2.16.0`.
+
+2. ERROR: `OSError: SavedModel file does not exist at: models/efficientnetb4_deepfake.h5`
+   * Cause: The model weights file is missing from the `models/` directory or named incorrectly.
+   * Fix: Download the pretrained EfficientNet-B4 weight file and place it inside the 
+     `models/` folder, ensuring the filename matches exactly.
+
+3. ERROR: `UserWarning: The 'session' cookie is too large`
+   * Cause: An old version of the app saved large base64 images into Flask's session.
+   * Fix: Reset the session by changing `app.config['SECRET_KEY']` in `app.py` or clear the 
+     cookie cache in the web browser.
+
+4. ERROR: `413 Request Entity Too Large`
+   * Cause: The uploaded file is larger than 10MB limit.
+   * Fix: Reduce the size of the image or increase `MAX_CONTENT_LENGTH` in `app.py`.
+
+5. ERROR: `ValueError: Cannot convert a partial visual activation graph`
+   * Cause: Attempting to run Grad-CAM on a model that does not have convolutional layers.
+   * Fix: Check the model architecture dropdown and make sure it has convolutional layers.
+
+================================================================================
+12. TOP 50 VIVA QUESTIONS & ANSWERS
+================================================================================
+
+--------------------------------------------------------------------------------
+SECTION A: CONVOLUTIONAL NEURAL NETWORKS (CNN) & DEEP LEARNING
+--------------------------------------------------------------------------------
+
+Q1: What is a Convolutional Neural Network (CNN)?
+A1: A CNN is a deep learning architecture designed for grid-based data like images. 
+It uses convolutional filters to automatically extract features from images.
+
+Q2: Why are CNNs preferred over standard Feedforward Neural Networks for images?
+A2: Standard neural networks flatten images, which loses spatial context. They also 
+require a massive number of parameters. CNNs use weight sharing and local receptive 
+fields, preserving spatial structure while using fewer parameters.
+
+Q3: What is a Convolution operation?
+A3: Sliding a small matrix (filter/kernel) over the image pixels, multiplying overlapping 
+values, and summing the results to create a feature map.
+
+Q4: What is the purpose of a filter/kernel?
+A4: To detect specific features. Low layers detect edges/lines, while high layers detect 
+complex patterns like eyes, mouth shapes, or textures.
+
+Q5: What is Stride?
+A5: The step size (number of pixels) the filter moves as it slides across the image. A 
+stride of 1 moves one pixel at a time, while a stride of 2 skips every other pixel, 
+reducing spatial size.
+
+Q6: What is Padding and why do we use it?
+A6: Adding zero-value pixels around the borders of the image before convolving. This prevents 
+the spatial dimensions of the image from shrinking at every layer and preserves boundary features.
+
+Q7: What is Max Pooling?
+A7: A downsampling operation that slides a window over a feature map and selects the 
+maximum value. This reduces computation and makes features translation-invariant.
+
+Q8: What is Activation Function? Name some.
+A8: A function that introduces non-linearity into the network, allowing it to learn complex 
+relationships. Examples: ReLU, Sigmoid, Softmax.
+
+Q9: Why is ReLU (Rectified Linear Unit) used in intermediate layers?
+A9: ReLU is defined as f(x) = max(0, x). It is simple to calculate, introduces sparsity, 
+and helps prevent the vanishing gradient problem.
+
+Q10: What is the Sigmoid activation function?
+A10: A function defined as f(x) = 1 / (1 + e^-x) that maps any input value to a range 
+between 0 and 1. It is ideal for binary classification tasks.
+
+Q11: What is the difference between Softmax and Sigmoid?
+A11: Sigmoid is used for binary classification (independent probabilities). Softmax is used 
+for multi-class classification, ensuring all class probabilities sum to 1.0.
+
+Q12: What is Dropout?
+A12: A regularization technique where random neurons are disabled (set to zero) during 
+training. This prevents the model from relying too heavily on specific neurons, reducing 
+overfitting.
+
+Q13: What is Overfitting and how do you prevent it?
+A13: When a model performs well on training data but poorly on unseen test data. It is 
+prevented using Dropout, L2 regularization, Early Stopping, and Data Augmentation.
+
+Q14: What is Underfitting?
+A14: When the model is too simple to learn the underlying patterns in the training data, 
+resulting in poor performance on both training and test datasets.
+
+Q15: What is an Optimizer?
+A15: An algorithm that updates the weights and biases of the model during training to 
+minimize the loss function. Example: Adam, SGD.
+
+Q16: Why is the Adam optimizer widely used?
+A16: Adam combines the advantages of RMSProp (adaptive learning rates) and Momentum (moving 
+averages of gradients), making it fast and robust.
+
+Q17: What is a Loss Function?
+A17: A mathematical function that measures how far the model's prediction is from the 
+true label. The goal of training is to minimize this value.
+
+Q18: What is Binary Cross-Entropy loss?
+A18: The standard loss function for binary classification, measuring the distance between 
+predicted probabilities and the actual binary targets.
+
+Q19: What is Backpropagation?
+A19: The process of calculating the gradient of the loss function with respect to the 
+model's weights, moving backward through the network to update parameters.
+
+Q20: What is a Gradient?
+A20: A vector of partial derivatives representing the rate and direction of change of the 
+loss function with respect to model weights.
+
+--------------------------------------------------------------------------------
+SECTION B: TRANSFER LEARNING & EFFICIENTNET
+--------------------------------------------------------------------------------
+
+Q21: What is Transfer Learning?
+A21: A technique where a model trained on a large dataset (e.g., ImageNet) is reused as the 
+starting point for a different but related target task.
+
+Q22: What is ImageNet?
+A22: A large benchmark dataset containing over 14 million annotated images across more than 
+20,000 categories, used to train baseline visual architectures.
+
+Q23: What are the benefits of Transfer Learning?
+A23: Requires less training data, reduces training time, and yields higher accuracy for 
+niche tasks like deepfake detection.
+
+Q24: What does "freezing layers" mean?
+A24: Setting the weights of specific layers to be non-trainable, preserving their pre-trained 
+feature extraction capabilities during backpropagation.
+
+Q25: What is Fine-Tuning?
+A25: Unfreezing a few of the top layers of a pre-trained base model and training them 
+alongside the new classification head with a low learning rate to adapt features to the target task.
+
+Q26: What is EfficientNet?
+A26: A family of CNN models developed by Google that scale depth, width, and resolution 
+uniformly using compound scaling coefficients.
+
+Q27: What is Compound Scaling?
+A27: EfficientNet's method of scaling depth, width, and image resolution together using a 
+constant ratio, achieving better accuracy than scaling dimensions individually.
+
+Q28: Why was EfficientNet-B4 selected over VGG or ResNet for this project?
+A28: EfficientNet-B4 provides higher accuracy on ImageNet while using fewer parameters and 
+being faster to train than traditional heavy networks like VGG19.
+
+Q29: What is MBConv?
+A29: Mobile Inverted Bottleneck Convolution, which uses depthwise separable convolutions 
+and linear bottlenecks to reduce calculations while preserving information.
+
+Q30: What is Data Augmentation?
+A30: Generating new training examples by applying random transformations (rotation, zoom, 
+flips) to existing images, helping the model generalize better.
+
+--------------------------------------------------------------------------------
+SECTION C: DEEPFAKES, IMAGE PROCESSING, AND GRAD-CAM
+--------------------------------------------------------------------------------
+
+Q31: What is a Deepfake?
+A31: An image, video, or audio clip created or modified using deep learning algorithms 
+to replace a person's likeness with someone else's.
+
+Q32: How are modern deepfakes generated?
+A32: Typically generated using Generative Adversarial Networks (GANs), Autoencoders, or 
+Diffusion Models.
+
+Q33: What is a GAN (Generative Adversarial Network)?
+A33: A system of two competing neural networks: a Generator (which creates fake images) 
+and a Discriminator (which tries to identify if they are real or fake).
+
+Q34: What are common visual artifacts in deepfakes?
+A34: Irregularities around borders, asymmetric eye reflections, artificial skin textures, 
+and unnatural lighting transitions.
+
+Q35: Why does the model resize images to 224x224?
+A35: EfficientNet-B4 expects fixed-size inputs. Resizing ensures all images fit the model's 
+input layer.
+
+Q36: What is a Color Channel?
+A36: The components that make up a digital image (usually Red, Green, and Blue). An RGB 
+image has 3 color channels.
+
+Q37: What is the difference between RGB and BGR formats?
+A37: RGB stores channels in Red, Green, Blue order (common in PIL). BGR stores channels in 
+Blue, Green, Red order (default in OpenCV).
+
+Q38: Why do we convert images from RGB to BGR before encoding with OpenCV?
+A38: OpenCV's `imencode` expects image channels in BGR order. Encoding an RGB image directly 
+causes the Red and Blue channels to swap, turning the output image blue.
+
+Q39: What is Grad-CAM?
+A39: Gradient-weighted Class Activation Mapping, a technique that uses gradients to generate 
+a heatmap showing which regions of the image influenced the model's prediction.
+
+Q40: How does Grad-CAM help make AI explainable?
+A40: It visualizes the model's focus, helping developers and users confirm that the model 
+is analyzing facial features rather than unrelated background details.
+
+--------------------------------------------------------------------------------
+SECTION D: EVALUATION METRICS, FLASK, & DATABASE
+--------------------------------------------------------------------------------
+
+Q41: What is a Confusion Matrix?
+A41: A table showing the performance of a classification model, listing True Positives (TP), 
+True Negatives (TN), False Positives (FP), and False Negatives (FN).
+
+Q42: Define Accuracy.
+A42: The ratio of correct predictions to the total number of input samples:
+Formula: `Accuracy = (TP + TN) / (TP + TN + FP + FN)`
+
+Q43: Define Precision.
+A43: The ratio of correctly predicted positive observations to the total predicted positives. 
+It answers: "Of all images predicted as Real, how many were actually Real?"
+Formula: `Precision = TP / (TP + FP)`
+
+Q44: Define Recall (Sensitivity).
+A44: The ratio of correctly predicted positive observations to all actual positives. It answers: 
+"Of all actual Real images, how many did the model identify?"
+Formula: `Recall = TP / (TP + FN)`
+
+Q45: What is the F1 Score?
+A45: The harmonic mean of Precision and Recall, providing a balanced performance metric 
+on imbalanced datasets.
+Formula: `F1-Score = 2 * (Precision * Recall) / (Precision + Recall)`
+
+Q46: What is the ROC Curve and AUC score?
+A46: Receiver Operating Characteristic (ROC) plots the True Positive Rate against the False 
+Positive Rate. Area Under Curve (AUC) measures the model's ability to distinguish between classes.
+
+Q47: Why is the prediction history cached in localStorage instead of a database?
+A47: Using client-side `localStorage` removes the need to store sensitive user images on 
+the server, keeping the backend lightweight and fast.
+
+Q48: How does the Flask web app connect to the TensorFlow model?
+A48: Flask imports `inference.py`, which loads the model into memory. When an image is uploaded, 
+Flask passes it to `inference.py` and returns the prediction outputs.
+
+Q49: What is the purpose of the secret key in Flask?
+A49: It is used to encrypt session cookies, preventing users from tampering with session data.
+
+Q50: Why do we use port 5001 instead of the default port 5000?
+A50: macOS Monterey and newer run an AirPlay Receiver service on port 5000 by default. 
+Running on port 5001 avoids this port conflict.
+
+================================================================================
+13. IF I NEED TO EXPLAIN THIS PROJECT IN 5 MINUTES
+================================================================================
+
+This script can be read by a team member during the final project presentation or viva:
+
+"Good morning, respected external examiners. Today, our team will present our project, 
+titled 'Automated Detection of Deepfake Images Using Transfer Learning Techniques and CNN'.
+
+With the rise of generative AI, creating highly realistic fake images has become 
+extremely easy. These deepfakes are used for identity theft, fraud, and spreading 
+misinformation. Our project aims to address this by building a web-based detection 
+platform that can automatically classify whether an image is Real or a Deepfake.
+
+To achieve this, we used a state-of-the-art Convolutional Neural Network architecture 
+called EfficientNet-B4. Rather than training a model from scratch, which would 
+require massive datasets and computational power, we used Transfer Learning. We took 
+an EfficientNet-B4 model pre-trained on the ImageNet dataset, containing 1.4 million 
+images, and adapted it to our deepfake detection task.
+
+Here is how our system works:
+1. The user uploads an image via our web dashboard.
+2. The Flask backend receives the image and resizes it to 224x224 pixels.
+3. The image is normalized and passed to our pre-trained model.
+4. The model returns a classification probability. If the probability is >= 50%, 
+   the image is classified as Authentic. Otherwise, it is classified as a Deepfake.
+5. In addition to the prediction, the system runs Grad-CAM. This is an Explainable AI 
+   technique that calculates gradients to generate a heatmap overlay. The heatmap highlights 
+   the exact regions, such as blending artifacts around the eyes or mouth, that the 
+   model focused on to make its decision. This makes the model's predictions transparent 
+   and trustworthy.
+
+Our frontend is built using HTML5, CSS3, and JavaScript, communicating with a Flask 
+backend via asynchronous AJAX requests. We also implemented a local history cache using 
+the browser's localStorage. This allows users to view past predictions and their corresponding 
+heatmaps without storing sensitive user images on our backend server.
+
+Our pipeline achieved an accuracy of 97% on our test dataset. We also built a training 
+pipeline that allows users to train and evaluate secondary models, like ResNet50 or 
+VGG16, directly from the web interface.
+
+In conclusion, our project provides an accurate, fast, and explainable tool for 
+detecting manipulated images, helping restore trust in digital media. 
+
+Thank you, and we are now open to any questions you may have."
+================================================================================

@@ -1,0 +1,16 @@
+.venv
+__pycache__
+**/__pycache__
+dataset
+models/checkpoints
+models/history
+models/logs
+models/efficientnetb4_final.keras
+models/efficientnetb0_final.keras
+models/custom_cnn_final.keras
+static/uploads
+*.log
+.DS_Store
+.env
+.env.local
+PROJECT_EXPLANATION.txt

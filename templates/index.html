@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+
+{% block title %}DeepFake Detector — Forensic Console{% endblock %}
+{% block breadcrumb %}Forensic Console{% endblock %}
+
+{% block content %}
+<!-- HERO -->
+<section class="panel hero" aria-labelledby="heroTitle">
+  <div>
+    <div class="overline">Forensic Vision Intelligence</div>
+    <h1 class="hero-title" id="heroTitle">Every synthetic face,<br><em>exposed.</em></h1>
+    <p class="hero-desc">
+      Upload any portrait or scene. DeepFake Detector runs transfer-learned convolutional inference and renders
+      a pixel-level Grad-CAM activation map showing the exact regions behind its verdict.
+    </p>
+    <div class="hero-actions">
+      <a href="#consoleSection" class="btn-primary btn-lg">Inspect an image <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      <a href="/evaluate-page" class="btn-secondary btn-lg">Model benchmarks</a>
+    </div>
+    <div class="hero-facts">
+      <div><div class="fact-label">Primary backbone</div><div class="fact-value">EfficientNet-B0</div></div>
+      <div><div class="fact-label">Explainability</div><div class="fact-value">Single-pass Grad-CAM</div></div>
+      <div><div class="fact-label">Framing</div><div class="fact-value">Face-aware 224×224</div></div>
+    </div>
+  </div>
+  <div class="hero-visual">
+    <canvas id="forensicCanvas" role="img" aria-label="Interactive rotating forensic mesh. Drag to rotate."></canvas>
+    <div class="canvas-caption" aria-hidden="true">
+      <span><i class="dot"></i>Authentic features</span>
+      <span><i class="dot" style="--c: var(--alert)"></i>Synthetic artifacts</span>
+    </div>
+  </div>
+</section>
+
+<!-- KPI BAND -->
+<section class="kpi-band" role="group" aria-label="System overview">
+  <div class="kpi">
+    <div class="kpi-label">Trained architectures</div>
+    <div class="kpi-value">{{ trained_count }}</div>
+    <div class="kpi-sub">Ready for live inference</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Supported backbones</div>
+    <div class="kpi-value">8</div>
+    <div class="kpi-sub">Transfer &amp; custom CNNs</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Session scans</div>
+    <div class="kpi-value" id="kpiSessionScans">0</div>
+    <div class="kpi-sub"><span class="mono" id="kpiSessionSplit">0 authentic · 0 fake</span></div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Last latency</div>
+    <div class="kpi-value" id="kpiLastLatency">—</div>
+    <div class="kpi-sub">End-to-end Grad-CAM</div>
+  </div>
+</section>
+
+<!-- DETECTOR CONSOLE & SESSION TELEMETRY -->
+<div class="grid-console" id="consoleSection">
+  <!-- Upload & Controls Panel -->
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Inspect an image</h2>
+        <div class="panel-subtitle">JPG, PNG or WEBP · max {{ max_upload_mb }}MB · up to 5 images in batch</div>
+      </div>
+      <span class="pill-badge mono">224×224 RGB</span>
+    </div>
+    <div class="panel-body">
+      <div id="upload-stage">
+        <div id="drop-zone" class="upload-zone">
+          <input type="file" id="file-input" class="upload-input" accept=".jpg,.jpeg,.png,.webp" aria-label="Upload single image" />
+          <input type="file" id="batch-file-input" class="upload-input hidden" accept=".jpg,.jpeg,.png,.webp" multiple aria-label="Upload batch images" />
+
+          <div id="upload-prompt">
+            <div class="upload-icon-wrap">
+              <svg class="ico" style="width: 22px; height: 22px;" aria-hidden="true"><use href="#i-upload"/></svg>
+            </div>
+            <p style="font-weight: 500; font-size: 14.5px; color: var(--text);">Drop an image here, or click to browse</p>
+            <p style="font-size: 12.5px; color: var(--text-3); margin-top: 3px;">Drop multiple files (up to 5) to launch batch triage automatically</p>
+            <div class="upload-pills">
+              <span class="pill-badge">JPG</span>
+              <span class="pill-badge">PNG</span>
+              <span class="pill-badge">WEBP</span>
+              <span class="pill-badge">Max {{ max_upload_mb }}MB</span>
+            </div>
+          </div>
+
+          <div id="upload-preview-container" class="preview-wrapper hidden">
+            <img id="upload-preview-img" class="preview-img" src="" alt="Selected image preview" />
+            <span id="upload-filename" class="mono" style="font-size: 12px; color: var(--text-2);">filename.jpg</span>
+            <button type="button" id="change-file-btn" class="change-btn">× Clear</button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="model-select-infer" class="field-label">Detection Architecture</label>
+          <select id="model-select-infer" class="select-input">
+            <option value="efficientnetb0">EfficientNet-B0 (Fast · Default)</option>
+            <option value="efficientnetb4">EfficientNet-B4</option>
+            <option value="mobilenetv3large">MobileNetV3-Large</option>
+            <option value="resnet50">ResNet-50</option>
+            <option value="vgg16">VGG-16</option>
+            <option value="vgg19">VGG-19</option>
+            <option value="densenet121">DenseNet-121</option>
+            <option value="custom_cnn">Custom CNN</option>
+          </select>
+        </div>
+
+        <div class="upload-actions">
+          <button type="button" id="analyze-btn" class="btn-primary" disabled>
+            <span>Analyze image</span>
+            <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </button>
+          <button type="button" id="batch-upload-btn" class="btn-secondary">Batch upload</button>
+        </div>
+      </div>
+
+      <div id="error-card" class="error-card hidden" role="alert">
+        <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
+        <span id="error-message" class="error-message"></span>
+        <button type="button" id="close-error-btn" class="close-error-btn" aria-label="Dismiss error">&times;</button>
+      </div>
+
+      <div id="loading-spinner" class="spinner-container hidden" aria-live="polite">
+        <div class="spinner"></div>
+        <p class="loading-text" id="loading-title">Analyzing image features…</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Right Column: Session Analytics Chart -->
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Session distribution</h2>
+        <div class="panel-subtitle">Authentic vs. synthetic classifications</div>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box"><canvas id="chartSessionSplit" role="img" aria-label="Doughnut chart of session verdicts"></canvas></div>
+      <div class="panel-divider"></div>
+      <div style="display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text-3);">
+        <span>Decision threshold</span>
+        <span class="mono" style="color: var(--text-2);">sigmoid ≥ 0.50 → REAL</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- SINGLE RESULT PANEL -->
+<section id="result-panel" class="panel hidden" aria-live="polite">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Forensic inspection report</h2>
+      <div class="panel-subtitle" id="res-filename-sub">Grad-CAM spatial activation overlay</div>
+    </div>
+    <button type="button" id="reset-detector-btn" class="btn-secondary btn-sm">Analyze another image</button>
+  </div>
+  <div class="panel-body">
+    <div class="result-grid">
+      <div class="visual-pair">
+        <div>
+          <div class="field-label" style="margin-bottom: 8px;">Normalized Input (224×224)</div>
+          <div class="visual-box"><img id="res-orig-img" src="" alt="Original normalized input" /></div>
+        </div>
+        <div>
+          <div class="field-label" style="margin-bottom: 8px;">Grad-CAM Activation</div>
+          <div class="visual-box"><img id="res-gradcam-img" src="" alt="Grad-CAM heatmap overlay" /></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="gauge-header">
+          <div class="gauge" id="res-gauge" role="img" aria-label="Classification confidence">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="gauge-track" cx="60" cy="60" r="52" />
+              <circle class="gauge-fill" id="res-gauge-fill" cx="60" cy="60" r="52" />
+            </svg>
+            <div class="gauge-center">
+              <div class="gauge-val" id="res-score-pct">0.0%</div>
+              <div class="gauge-label">Confidence</div>
+            </div>
+          </div>
+
+          <div>
+            <div id="res-verdict-badge" class="verdict-real">✓ AUTHENTIC</div>
+            <p class="serif" id="res-verdict-headline" style="font-size: 26px; line-height: 1.15; margin-top: 8px;">No manipulation markers found.</p>
+          </div>
+        </div>
+
+        <div style="margin-top: 16px;">
+          <div class="confidence-bar-track">
+            <div id="res-bar-fill" class="confidence-bar-fill"></div>
+          </div>
+        </div>
+
+        <div class="result-metric-grid">
+          <div class="result-metric-item">
+            <div class="label">Raw sigmoid score</div>
+            <div class="val mono" id="res-raw-score">0.0000</div>
+          </div>
+          <div class="result-metric-item">
+            <div class="label">Inference latency</div>
+            <div class="val mono" id="res-time-taken">—</div>
+          </div>
+        </div>
+
+        <div class="accordion">
+          <button type="button" class="accordion-trigger" id="accordion-trigger-btn">
+            <span>Interpretation notes</span>
+            <svg class="accordion-arrow ico" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <div class="accordion-content" id="accordion-content-text">
+            Explanation goes here.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- BATCH RESULTS PANEL -->
+<section id="batch-panel" class="panel hidden" aria-live="polite">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title" id="batch-heading">Batch Results</h2>
+      <div class="panel-subtitle" id="batch-summary-text">Summary</div>
+    </div>
+    <button type="button" id="batch-reset-btn" class="btn-primary btn-sm">Analyze more images</button>
+  </div>
+  <div class="panel-body">
+    <div id="batch-results-container" class="batch-grid"></div>
+  </div>
+</section>
+
+<!-- SESSION HISTORY -->
+<section id="history-section" class="panel">
+  <div class="panel-header">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <h2 class="panel-title">Recent analyses</h2>
+      <span class="pill-badge mono" id="history-count-badge">0</span>
+    </div>
+    <button type="button" id="clear-history-btn" class="btn-secondary btn-sm">Clear history</button>
+  </div>
+  <div class="panel-body">
+    <div id="history-row" class="history-row">
+      <div class="history-placeholder" id="history-placeholder">Your analyzed images will appear here.</div>
+    </div>
+  </div>
+</section>
+{% endblock %}

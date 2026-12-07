@@ -1,0 +1,33 @@
+# Virtual environments & Python artifacts
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Environment & deployment secrets
+.env
+.env.local
+.env.*.local
+.vercel
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/
+*.log
+
+# Local datasets, checkpoints, and transient uploads
+dataset/
+models/checkpoints/
+models/history/
+models/logs/
+models/*.keras
+static/uploads/*
+!static/uploads/.gitkeep
+-w
+
+.vercel
+.env*

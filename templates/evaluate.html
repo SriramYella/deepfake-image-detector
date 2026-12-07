@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+
+{% block title %}Model Evaluation — DeepFake Detector{% endblock %}
+{% block breadcrumb %}Model Evaluation{% endblock %}
+{% block topbar_cta %}
+<a href="/" class="btn-secondary">Back to Console</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="overline">Evaluation &amp; Telemetry</div>
+    <h1 class="page-title">Model <em>performance</em></h1>
+    <p class="page-desc">Evaluate trained checkpoints against the held-out test split, inspect confusion matrices, and compare architectures.</p>
+  </div>
+  <div class="page-actions">
+    <span class="pill-badge mono">Threshold 0.50</span>
+  </div>
+</div>
+
+<!-- MODEL SELECTOR -->
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Run holdout evaluation</h2>
+      <div class="panel-subtitle">Select a trained <code class="mono">*_final.keras</code> checkpoint from <code class="mono">models/</code></div>
+    </div>
+  </div>
+  <div class="panel-body">
+    <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+      <div style="flex: 1; min-width: 240px;">
+        <label class="field-label" for="model-select" style="display: block; margin-bottom: 6px;">Evaluated Model</label>
+        <select id="model-select" class="select-input"></select>
+      </div>
+      <button type="button" id="run-eval-btn" class="btn-primary" style="height: 40px;" disabled>Run evaluation</button>
+    </div>
+
+    <div id="no-models-warning" class="error-card hidden" style="background: var(--warn-soft); border-color: var(--border-strong); color: var(--warn-text);">
+      <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
+      <span>No trained models found. Train a model first in Training Studio.</span>
+    </div>
+
+    <div id="error-card" class="error-card hidden" role="alert">
+      <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>
+      <span id="error-message" class="error-message"></span>
+      <button type="button" id="close-error-btn" class="close-error-btn" aria-label="Dismiss error">&times;</button>
+    </div>
+
+    <div id="eval-loading" class="spinner-container hidden">
+      <div class="spinner"></div>
+      <p class="loading-text">Running evaluation on held-out test set…</p>
+    </div>
+  </div>
+</section>
+
+<!-- EVALUATION RESULTS -->
+<section id="metrics-panel" class="hidden">
+  <div class="kpi-band five">
+    <div class="kpi"><div class="kpi-label">Accuracy</div><div class="kpi-value" id="metric-accuracy">0.0%</div></div>
+    <div class="kpi"><div class="kpi-label">Precision</div><div class="kpi-value ok" id="metric-precision">0.0%</div></div>
+    <div class="kpi"><div class="kpi-label">Recall</div><div class="kpi-value" id="metric-recall">0.0%</div></div>
+    <div class="kpi"><div class="kpi-label">F1-Score</div><div class="kpi-value" id="metric-f1">0.0%</div></div>
+    <div class="kpi"><div class="kpi-label">ROC-AUC</div><div class="kpi-value alert" id="metric-auc">0.000</div></div>
+  </div>
+
+  <div class="grid-2col">
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Confusion matrix</h2>
+          <div class="panel-subtitle">Test split classification breakdown</div>
+        </div>
+        <a id="cm-dl" class="btn-secondary btn-sm" download><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>PNG</a>
+      </div>
+      <div class="panel-body">
+        <div class="plot-container">
+          <img id="cm-img" class="plot-img" src="" alt="Confusion Matrix" />
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">ROC curve</h2>
+          <div class="panel-subtitle">True positive vs. false positive rate</div>
+        </div>
+        <a id="roc-dl" class="btn-secondary btn-sm" download><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>PNG</a>
+      </div>
+      <div class="panel-body">
+        <div class="plot-container">
+          <img id="roc-img" class="plot-img" src="" alt="ROC Curve" />
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LEADERBOARD + INTERACTIVE CHART -->
+<div class="grid-2col">
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Architecture accuracy chart</h2>
+        <div class="panel-subtitle">Trained checkpoints vs. reference baselines</div>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box tall"><canvas id="chartBenchmark" role="img" aria-label="Bar chart comparing model accuracy and F1"></canvas></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Quick comparison bars</h2>
+        <div class="panel-subtitle">Sorted by evaluation source</div>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div id="visual-chart-container"></div>
+    </div>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Model performance leaderboard</h2>
+      <div class="panel-subtitle">Trained models and reference benchmark configurations</div>
+    </div>
+  </div>
+  <div class="table-container">
+    <table class="metrics-table">
+      <thead>
+        <tr>
+          <th>Model</th>
+          <th>Status</th>
+          <th>Accuracy</th>
+          <th>Precision</th>
+          <th>Recall</th>
+          <th>F1-Score</th>
+          <th>AUC</th>
+        </tr>
+      </thead>
+      <tbody id="comparison-rows"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SYSTEM TEST COVERAGE -->
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">System test coverage</h2>
+      <div class="panel-subtitle">Verification matrix across validation, Grad-CAM, and persistence</div>
+    </div>
+  </div>
+  <div class="table-container">
+    <table class="metrics-table">
+      <thead>
+        <tr>
+          <th style="width: 84px;">Test ID</th>
+          <th>Description</th>
+          <th>Input / Context</th>
+          <th>Expected Output</th>
+          <th style="width: 100px; text-align: center;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="mono">TC-01</td><td>File Upload Validation</td><td>Valid image (.jpg, .png, .webp)</td><td>Accepted, preview rendered</td><td style="text-align: center;"><span class="tc-badge pass">Pass</span></td></tr>
+        <tr><td class="mono">TC-02</td><td>File Size Limit</td><td>5MB vs 12MB upload</td><td>5MB accepted, 12MB blocked</td><td style="text-align: center;"><span class="tc-badge pass">Pass</span></td></tr>
+        <tr><td class="mono">TC-03</td><td>Unsupported Format</td><td>PDF, GIF, or ZIP upload</td><td>Blocked with validation alert</td><td style="text-align: center;"><span class="tc-badge pass">Pass</span></td></tr>
+        <tr><td class="mono">TC-04</td><td>Batch Processing</td><td>Up to 5 images simultaneously</td><td>Async queue, grid rendered</td><td style="text-align: center;"><span class="tc-badge pass">Pass</span></td></tr>
+        <tr><td class="mono">TC-05</td><td>Activation Guard</td><td>Model without Conv2D layers</td><td>Returns structured error</td><td style="text-align: center;"><span class="tc-badge pass">Pass</span></td></tr>
+        <tr><td class="mono">TC-06</td><td>Sigmoid Interpretability</td><td>Inference request</td><td>Outputs raw score 0.0–1.0</td><td style="text-align: center;"><span class="tc-badge pass">Pass</span></td></tr>
+        <tr><td class="mono">TC-07</td><td>Transfer Accuracy</td><td>Evaluate trained weights</td><td>Test accuracy ≥ 90%</td><td style="text-align: center;"><span class="tc-badge pending" id="tc07-status">Pending</span></td></tr>
+        <tr><td class="mono">TC-08</td><td>Grad-CAM Overlay</td><td>Single file inference</td><td>Overlay computed via GradientTape</td><td style="text-align: center;"><span class="tc-badge pass">Pass</span></td></tr>
+        <tr><td class="mono">TC-09</td><td>History Persistence</td><td>Inference completes</td><td>Persists across refresh</td><td style="text-align: center;"><span class="tc-badge pass">Pass</span></td></tr>
+        <tr><td class="mono">TC-10</td><td>Multi-Model Leaderboard</td><td>Comparison endpoint</td><td>Tabulates trained &amp; baseline rows</td><td style="text-align: center;"><span class="tc-badge pass">Pass</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}DeepFake Detector — Forensic Vision{% endblock %}</title>
+  <meta name="description" content="Forensic deepfake image detection with EfficientNetB4, multi-architecture CNN benchmarking, and real-time Grad-CAM activation overlays." />
+  <meta name="theme-color" content="#141311" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='1' y='1' width='46' height='46' rx='12' fill='%231F1D19'/%3E%3Ccircle cx='24' cy='24' r='13' fill='none' stroke='%23C7B69B' stroke-width='2.4'/%3E%3Ccircle cx='24' cy='24' r='6' fill='none' stroke='%23B85C55' stroke-width='2.4'/%3E%3Ccircle cx='24' cy='24' r='2.2' fill='%23F2EDE4'/%3E%3C/svg%3E" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      try {
+        var theme = localStorage.getItem('deepfake_theme') || 'dark';
+        if (theme === 'system') {
+          theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        root.setAttribute('data-theme', theme);
+        var motion = localStorage.getItem('deepfake_motion');
+        if (motion === 'reduced' || (!motion && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+          root.setAttribute('data-motion', 'reduced');
+        }
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F1EA' : '#141311');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=3" />
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <a href="#mainContent" class="skip-link">Skip to content</a>
+
+  <!-- SVG sprite: brand mark + stroke icons -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="brand-mark" viewBox="0 0 48 48">
+      <rect x="0.5" y="0.5" width="47" height="47" rx="12" fill="#1F1D19" stroke="#C7B69B" stroke-opacity="0.28"/>
+      <circle cx="24" cy="24" r="13" fill="none" stroke="#C7B69B" stroke-width="2.2"/>
+      <path d="M24 7v5M24 36v5M7 24h5M36 24h5" stroke="#C7B69B" stroke-width="2" stroke-linecap="round" stroke-opacity="0.55"/>
+      <circle cx="24" cy="24" r="6" fill="none" stroke="#B85C55" stroke-width="2.2"/>
+      <circle cx="24" cy="24" r="2.2" fill="#F2EDE4"/>
+    </symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="4"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+  </svg>
+
+  <div id="mobileBackdrop" class="drawer-overlay" onclick="toggleMobileSidebar()"></div>
+
+  <aside class="app-sidebar" id="appSidebar" aria-label="Sidebar">
+    <a class="brand" href="/" aria-label="DeepFake Detector home">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true"><use href="#brand-mark"/></svg>
+      <div>
+        <div class="brand-word">DeepFake</div>
+        <div class="brand-sub">Forensic Vision</div>
+      </div>
+    </a>
+
+    <nav aria-label="Primary">
+      <div class="nav-group-label">Operations</div>
+      <ul class="nav-list">
+        <li>
+          <a class="nav-item {% if active_page == 'detector' %}active{% endif %}" href="/" {% if active_page == 'detector' %}aria-current="page"{% endif %}>
+            <svg class="ico" aria-hidden="true"><use href="#i-scan"/></svg>
+            <span>Detector Console</span>
+          </a>
+        </li>
+        <li>
+          <a class="nav-item {% if active_page == 'train' %}active{% endif %}" href="/train-page" {% if active_page == 'train' %}aria-current="page"{% endif %}>
+            <svg class="ico" aria-hidden="true"><use href="#i-cpu"/></svg>
+            <span>Training Studio</span>
+            <span class="nav-badge">{{ trained_count }}</span>
+          </a>
+        </li>
+        <li>
+          <a class="nav-item {% if active_page == 'evaluate' %}active{% endif %}" href="/evaluate-page" {% if active_page == 'evaluate' %}aria-current="page"{% endif %}>
+            <svg class="ico" aria-hidden="true"><use href="#i-activity"/></svg>
+            <span>Model Evaluation</span>
+          </a>
+        </li>
+      </ul>
+
+      <div class="nav-group-label">Preferences</div>
+      <ul class="nav-list">
+        <li>
+          <button type="button" class="nav-item" id="motionToggleBtn" onclick="toggleMotion()">
+            <svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>
+            <span>Reduce motion</span>
+            <span class="nav-badge mono" id="motionStateLabel">Auto</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="engine-card">
+        <div class="engine-row">
+          <span class="status-indicator">
+            <span class="status-dot" id="engineStatusDot" aria-hidden="true"></span>
+            <span id="engineStatusText">Inference online</span>
+          </span>
+          <span class="mono" style="font-size: 11px; color: var(--text-3);" id="engineLatency">—</span>
+        </div>
+        <div class="engine-row">
+          <span>TF-Keras · Grad-CAM</span>
+          <span class="mono">{{ runtime_env }}</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="app-main">
+    <header class="app-topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn mobile-menu-btn" onclick="toggleMobileSidebar()" aria-label="Open navigation">
+          <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+        <div class="breadcrumb">
+          <span>DeepFake Detector</span><span aria-hidden="true">/</span>
+          <span class="breadcrumb-current">{% block breadcrumb %}Forensic Console{% endblock %}</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span class="chip">Trained <strong class="mono" id="topTrainedCount">{{ trained_count }}</strong></span>
+        <span class="chip">Default <strong class="mono">{{ default_model }}</strong></span>
+        <button type="button" class="icon-btn" id="themeToggleBtn" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme">
+          <svg class="ico" aria-hidden="true"><use id="themeToggleIcon" href="#i-sun"/></svg>
+        </button>
+        {% block topbar_cta %}
+        <a href="/#consoleSection" class="btn-action-primary">
+          <svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>
+          <span>Inspect image</span>
+        </a>
+        {% endblock %}
+      </div>
+    </header>
+
+    <div class="app-content" id="mainContent" tabindex="-1">
+      {% block content %}{% endblock %}
+    </div>
+
+    <footer class="app-footer">
+      <span>DeepFake Detector · Forensic Vision · Grad-CAM Explainability</span>
+      <span>Runtime: <span class="mono">{{ runtime_env }}</span> · Max upload <span class="mono">{{ max_upload_mb }}MB</span></span>
+    </footer>
+  </main>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}?v=4"></script>
+  {% block scripts_extra %}{% endblock %}
+</body>
+</html>

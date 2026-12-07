@@ -1,0 +1,8 @@
+{
+    "model_name": "custom_cnn",
+    "accuracy": 0.5,
+    "precision": 0.5,
+    "recall": 1.0,
+    "f1": 0.6667,
+    "auc": 0.4896
+}
